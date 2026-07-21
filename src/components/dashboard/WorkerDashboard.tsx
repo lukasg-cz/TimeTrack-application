@@ -97,7 +97,15 @@ export function WorkerDashboard({
             <p className="text-muted-foreground text-sm">Zatím žádné sessions</p>
           ) : (
             <div className="space-y-3">
-              {[...todaySessions, ...monthSessions]
+              {Array.from(
+                new Map(
+                  [...todaySessions, ...monthSessions].map((s) => [s.id, s])
+                ).values()
+              )
+                .sort(
+                  (a, b) =>
+                    new Date(b.started_at).getTime() - new Date(a.started_at).getTime()
+                )
                 .slice(0, 5)
                 .map((session) =>
                 {
