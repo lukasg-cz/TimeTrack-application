@@ -298,6 +298,7 @@ export default function TimerPage()
             isRunning={timer.isRunning}
             isPaused={timer.isPaused}
             isAutoPaused={timer.isAutoPaused}
+            idleMode={timer.idleMode}
           />
           <TimerControls
             isRunning={timer.isRunning}

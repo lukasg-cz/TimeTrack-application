@@ -290,6 +290,8 @@ export default function SettingsPage()
               />
               <p className="text-xs text-muted-foreground">
                 Timer se automaticky pozastaví po {autoPauseMinutes} minutách neaktivity
+                (myš/klávesnice v celém systému – v Chrome/Edge povolte při startu práce
+                oprávnění &bdquo;Detekce nečinnosti&ldquo;. TimeTrack může běžet na 2. monitoru.)
               </p>
             </div>
           )}

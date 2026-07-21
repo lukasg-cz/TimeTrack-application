@@ -1,6 +1,7 @@
 "use client";
 
 import { cn, formatSecondsLong, formatSeconds } from "@/lib/utils";
+import type { IdleDetectionMode } from "@/lib/hooks/useWorkTimer";
 
 interface TimerDisplayProps
 {
@@ -8,6 +9,7 @@ interface TimerDisplayProps
   isRunning: boolean;
   isPaused: boolean;
   isAutoPaused: boolean;
+  idleMode?: IdleDetectionMode;
 }
 
 export function TimerDisplay({
@@ -15,6 +17,7 @@ export function TimerDisplay({
   isRunning,
   isPaused,
   isAutoPaused,
+  idleMode = "page",
 }: TimerDisplayProps)
 {
   const statusColor = !isRunning
@@ -25,7 +28,6 @@ export function TimerDisplay({
 
   return (
     <div className="flex flex-col items-center space-y-4">
-      {/* Status indicator */}
       <div className="flex items-center gap-2">
         <div
           className={cn(
@@ -44,20 +46,30 @@ export function TimerDisplay({
         </span>
       </div>
 
-      {/* Main timer */}
       <div className={cn("text-7xl md:text-8xl font-mono font-bold tracking-tight", statusColor)}>
         {formatSecondsLong(elapsedSeconds)}
       </div>
 
-      {/* Human readable */}
       <p className="text-lg text-muted-foreground">
         {formatSeconds(elapsedSeconds)}
       </p>
 
-      {/* Auto-pause warning */}
+      {isRunning && !isPaused && idleMode === "system" && (
+        <p className="text-xs text-muted-foreground text-center max-w-md">
+          Detekce aktivity: systémová (myš/klávesnice i mimo TimeTrack, včetně 2. monitoru)
+        </p>
+      )}
+
+      {isRunning && !isPaused && idleMode === "page" && (
+        <p className="text-xs text-muted-foreground text-center max-w-md">
+          Detekce aktivity: při práci v jiném okně se auto-pauza nespustí.
+          V Chrome/Edge povolte při startu &bdquo;Detekci nečinnosti&ldquo; pro systémovou detekci.
+        </p>
+      )}
+
       {isAutoPaused && (
         <div className="bg-orange-500/10 text-orange-600 border border-orange-500/20 px-4 py-2 rounded-md text-sm">
-          ⚠️ Automaticky pozastaveno kvůli neaktivitě. Klikněte na &bdquo;Pokračovat&ldquo; pro obnovení.
+          Automaticky pozastaveno kvůli neaktivitě. Klikněte na &bdquo;Pokračovat&ldquo; pro obnovení.
         </div>
       )}
     </div>
