@@ -49,7 +49,7 @@ export async function POST(req: NextRequest)
 
     if (action === "approve")
     {
-      await supabase
+      const { error } = await supabase
         .from("work_sessions")
         .update({
           status: "approved",
@@ -58,18 +58,36 @@ export async function POST(req: NextRequest)
           reviewer_note: reviewerNote || null,
         })
         .eq("id", sessionId);
+
+      if (error)
+      {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
     }
     else if (action === "dispute")
     {
-      await supabase
+      if (!reviewerNote || !String(reviewerNote).trim())
+      {
+        return NextResponse.json(
+          { error: "U úpravy/zamítnutí je povinná poznámka s odůvodněním" },
+          { status: 400 }
+        );
+      }
+
+      const { error } = await supabase
         .from("work_sessions")
         .update({
           status: "disputed",
           approved_seconds: approvedSeconds ?? 0,
           reviewer_id: user.id,
-          reviewer_note: reviewerNote,
+          reviewer_note: String(reviewerNote).trim(),
         })
         .eq("id", sessionId);
+
+      if (error)
+      {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
     }
     else
     {

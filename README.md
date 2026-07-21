@@ -1,6 +1,6 @@
 # TimeTrack
 
-Aplikace pro měření pracovní doby s workflow schvalování.
+Aplikace pro měření pracovní doby s workflow schvalování (vykonavatel ↔ zadavatel).
 
 ## Tech Stack
 
@@ -11,45 +11,41 @@ Aplikace pro měření pracovní doby s workflow schvalování.
 - Recharts
 - Vercel
 
-## Spuštění lokálně
+## Co umí
 
-1. `npm install`
-2. Vytvoř `.env.local` podle `.env.example`
-3. Vytvoř Supabase projekt na supabase.com
-4. Spusť SQL migrace z `supabase/migrations/001_initial_schema.sql` v Supabase SQL Editoru
-5. `npm run dev`
+**Vykonavatel:** zahájit / pauza / ukončit, auto-pauza při neaktivitě, poznámka k session, přehled den/týden/měsíc, výdělek dle sazby.
 
-## Propojení zadavatele a vykonavatele
+**Zadavatel:** vytvořit projekt, nastavit sazbu, přidat vykonavatele emailem, schválit / upravit / zamítnout session s odůvodněním, měsíční náklady a reporty (CSV).
 
-### Varianta A – automaticky (seed)
-Spusť `supabase/seed_demo_users.sql` – vytvoří oba účty, projekt i propojení najednou.
+## Supabase – povinné SQL (v tomto pořadí)
 
-### Varianta B – přes aplikaci
-1. Přihlas se jako **zadavatel** (`client@timetrack.cz`)
-2. Jdi do **Nastavení** → **Vytvořit projekt**
-3. V sekci **Členové projektu** přidej email vykonavatele: `worker@timetrack.cz`
-4. Vykonavatel se pak může přihlásit a používat Timer
+V Supabase → SQL Editor spusť:
 
-> Spusť také migraci `supabase/migrations/002_create_project_function.sql` v Supabase SQL Editoru.
+1. `supabase/migrations/001_initial_schema.sql`
+2. `supabase/migrations/002_create_project_function.sql`
+3. `supabase/migrations/003_rls_and_helpers.sql` ← důležité pro přidání členů a Nastavení
+4. `supabase/seed_demo_users_only.sql` (jen účty) **nebo** `seed_demo_users.sql` (účty + projekt)
 
-## Demo přihlašovací údaje
-
-Po spuštění `supabase/seed_demo_users.sql` v Supabase SQL Editoru:
+## Demo přihlášení
 
 | Role | Email | Heslo |
 |------|-------|-------|
 | Vykonavatel | `worker@timetrack.cz` | `Worker123!` |
 | Zadavatel | `client@timetrack.cz` | `Client123!` |
 
-## Nastavení po prvním spuštění
+## Propojení přes aplikaci (Varianta B)
 
-1. Spusť SQL migraci `supabase/migrations/001_initial_schema.sql`
-2. Spusť seed `supabase/seed_demo_users.sql` (vytvoří demo účty + projekt)
-3. Přihlas se na `/login`
+1. Spusť migrace 001 → 002 → 003 a `seed_demo_users_only.sql`
+2. Na Vercelu nastav `NEXT_PUBLIC_SUPABASE_URL` a `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+3. Přihlas se jako **zadavatel** → **Nastavení** → **Vytvořit projekt**
+4. Přidej člena: `worker@timetrack.cz` (role Vykonavatel)
+5. Přihlas se jako **vykonavatel** → **Timer**
 
 ## Deploy na Vercel
 
 1. Push na GitHub
 2. Propoj repo ve Vercel
-3. Nastav environment variables
+3. Environment variables (Supabase URL + anon key)
 4. Deploy
+
+Po změně migrací v Supabase vždy spusť nové SQL soubory ručně (Vercel je nespouští automaticky).

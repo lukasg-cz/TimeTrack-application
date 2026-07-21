@@ -24,9 +24,12 @@ export function WorkerDashboard({
   const todaySeconds = todaySessions.reduce((sum, s) => sum + s.total_seconds, 0);
   const weekSeconds = weekSessions.reduce((sum, s) => sum + s.total_seconds, 0);
   const monthSeconds = monthSessions.reduce((sum, s) => sum + s.total_seconds, 0);
-  const monthApprovedSeconds = monthSessions.reduce(
-    (sum, s) => sum + (s.approved_seconds ?? s.total_seconds), 0
-  );
+  const monthApprovedSeconds = monthSessions.reduce((sum, s) =>
+  {
+    if (s.status === "approved") return sum + (s.approved_seconds ?? s.total_seconds);
+    if (s.status === "disputed") return sum + (s.approved_seconds ?? 0);
+    return sum;
+  }, 0);
   const hourlyRate = project?.hourly_rate || 0;
   const monthCost = (monthApprovedSeconds / 3600) * hourlyRate;
 

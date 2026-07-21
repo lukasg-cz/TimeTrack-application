@@ -30,99 +30,80 @@ export function ReviewForm({ session, pauses, hourlyRate, currency = "CZK" }: Re
   );
   const [reviewerNote, setReviewerNote] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const totalCost = (session.total_seconds / 3600) * hourlyRate;
   const adjustedCost = approvedHours * hourlyRate;
 
-  const handleApprove = async () =>
+  const submitReview = async (body: Record<string, unknown>) =>
   {
     setLoading(true);
+    setError("");
     try
     {
-      await fetch("/api/sessions/review", {
+      const res = await fetch("/api/sessions/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: session.id,
-          action: "approve",
-          reviewerNote: reviewerNote || undefined,
-        }),
+        body: JSON.stringify(body),
       });
+      const data = await res.json();
+      if (!res.ok)
+      {
+        setError(data.error || "Akce se nezdařila");
+        return;
+      }
       router.push("/review");
       router.refresh();
     }
-    catch (error)
+    catch
     {
-      console.error(error);
+      setError("Nastala neočekávaná chyba");
     }
     finally
     {
       setLoading(false);
     }
+  };
+
+  const handleApprove = async () =>
+  {
+    await submitReview({
+      sessionId: session.id,
+      action: "approve",
+      reviewerNote: reviewerNote || undefined,
+    });
   };
 
   const handleDispute = async () =>
   {
     if (!reviewerNote.trim())
     {
-      return; // Poznámka je povinná
+      setError("U úpravy je povinná poznámka s odůvodněním");
+      return;
     }
 
-    setLoading(true);
-    try
-    {
-      const approvedSeconds = Math.round(approvedHours * 3600);
-      await fetch("/api/sessions/review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: session.id,
-          action: "dispute",
-          approvedSeconds,
-          reviewerNote,
-        }),
-      });
-      router.push("/review");
-      router.refresh();
-    }
-    catch (error)
-    {
-      console.error(error);
-    }
-    finally
-    {
-      setLoading(false);
-    }
+    await submitReview({
+      sessionId: session.id,
+      action: "dispute",
+      approvedSeconds: Math.round(approvedHours * 3600),
+      reviewerNote,
+    });
   };
 
   const handleReject = async () =>
   {
-    if (!reviewerNote.trim()) return;
+    if (!reviewerNote.trim())
+    {
+      setError("U zamítnutí je povinná poznámka s odůvodněním");
+      return;
+    }
 
-    setLoading(true);
-    try
-    {
-      await fetch("/api/sessions/review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: session.id,
-          action: "dispute",
-          approvedSeconds: 0,
-          reviewerNote,
-        }),
-      });
-      router.push("/review");
-      router.refresh();
-    }
-    catch (error)
-    {
-      console.error(error);
-    }
-    finally
-    {
-      setLoading(false);
-    }
+    await submitReview({
+      sessionId: session.id,
+      action: "dispute",
+      approvedSeconds: 0,
+      reviewerNote,
+    });
   };
 
   return (
@@ -204,6 +185,11 @@ export function ReviewForm({ session, pauses, hourlyRate, currency = "CZK" }: Re
             <CardTitle className="text-lg">Akce</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {error && (
+              <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-md">
+                {error}
+              </div>
+            )}
             {mode === "view" && (
               <div className="flex flex-col sm:flex-row gap-3">
                 <Button

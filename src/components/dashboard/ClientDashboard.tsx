@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CheckCircle, DollarSign, AlertTriangle, Clock } from "lucide-react";
-import { formatSeconds, formatCurrency, formatDate, formatTime, STATUS_CONFIG } from "@/lib/utils";
+import { formatSeconds, formatCurrency, formatDate, formatTime } from "@/lib/utils";
 import type { WorkSession, Project } from "@/lib/types";
 
 interface ClientDashboardProps
@@ -23,10 +22,16 @@ export function ClientDashboard({
 {
   const hourlyRate = project?.hourly_rate || 0;
   const approvedSessions = monthSessions.filter((s) => s.status === "approved");
+  const billedSeconds = monthSessions.reduce((sum, s) =>
+  {
+    if (s.status === "approved") return sum + (s.approved_seconds ?? s.total_seconds);
+    if (s.status === "disputed") return sum + (s.approved_seconds ?? 0);
+    return sum;
+  }, 0);
   const approvedSeconds = approvedSessions.reduce(
     (sum, s) => sum + (s.approved_seconds ?? s.total_seconds), 0
   );
-  const totalCost = (approvedSeconds / 3600) * hourlyRate;
+  const totalCost = (billedSeconds / 3600) * hourlyRate;
 
   const cards = [
     {

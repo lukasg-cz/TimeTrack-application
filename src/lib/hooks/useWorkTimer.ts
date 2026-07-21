@@ -9,6 +9,15 @@ interface TimerState
   isAutoPaused: boolean;
   elapsedSeconds: number;
   sessionId: string | null;
+  projectId: string | null;
+}
+
+export interface RestoredSession
+{
+  sessionId: string;
+  projectId: string;
+  status: "running" | "paused" | "auto_paused";
+  elapsedSeconds: number;
 }
 
 const INITIAL_STATE: TimerState = {
@@ -17,6 +26,7 @@ const INITIAL_STATE: TimerState = {
   isAutoPaused: false,
   elapsedSeconds: 0,
   sessionId: null,
+  projectId: null,
 };
 
 export function useWorkTimer(autoPauseMinutes: number = 10)
@@ -91,7 +101,7 @@ export function useWorkTimer(autoPauseMinutes: number = 10)
 
         if (inactiveDuration >= AUTO_PAUSE_TIMEOUT && state.sessionId)
         {
-          triggerAutoPause(state.sessionId);
+          void triggerAutoPause(state.sessionId);
           return;
         }
 
@@ -146,6 +156,21 @@ export function useWorkTimer(autoPauseMinutes: number = 10)
     };
   }, [state.isRunning, state.isPaused, state.sessionId, HEARTBEAT_INTERVAL]);
 
+  const restoreSession = useCallback((session: RestoredSession) =>
+  {
+    lastActivityRef.current = Date.now();
+    elapsedRef.current = session.elapsedSeconds;
+
+    setState({
+      isRunning: true,
+      isPaused: session.status === "paused" || session.status === "auto_paused",
+      isAutoPaused: session.status === "auto_paused",
+      elapsedSeconds: session.elapsedSeconds,
+      sessionId: session.sessionId,
+      projectId: session.projectId,
+    });
+  }, []);
+
   const startSession = useCallback(async (projectId: string) =>
   {
     const res = await fetch("/api/sessions/start", {
@@ -169,16 +194,17 @@ export function useWorkTimer(autoPauseMinutes: number = 10)
       isAutoPaused: false,
       elapsedSeconds: 0,
       sessionId: data.data.sessionId,
+      projectId,
     });
 
-    return data.data.sessionId;
+    return data.data.sessionId as string;
   }, []);
 
   const pauseSession = useCallback(async () =>
   {
     if (!state.sessionId) return;
 
-    await fetch("/api/sessions/pause", {
+    const res = await fetch("/api/sessions/pause", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -188,6 +214,12 @@ export function useWorkTimer(autoPauseMinutes: number = 10)
       }),
     });
 
+    if (!res.ok)
+    {
+      const err = await res.json();
+      throw new Error(err.error || "Nepodařilo se pozastavit");
+    }
+
     setState((prev) => ({ ...prev, isPaused: true, isAutoPaused: false }));
   }, [state.sessionId]);
 
@@ -195,11 +227,17 @@ export function useWorkTimer(autoPauseMinutes: number = 10)
   {
     if (!state.sessionId) return;
 
-    await fetch("/api/sessions/resume", {
+    const res = await fetch("/api/sessions/resume", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId: state.sessionId }),
     });
+
+    if (!res.ok)
+    {
+      const err = await res.json();
+      throw new Error(err.error || "Nepodařilo se pokračovat");
+    }
 
     lastActivityRef.current = Date.now();
     setState((prev) => ({ ...prev, isPaused: false, isAutoPaused: false }));
@@ -209,7 +247,7 @@ export function useWorkTimer(autoPauseMinutes: number = 10)
   {
     if (!state.sessionId) return;
 
-    await fetch("/api/sessions/stop", {
+    const res = await fetch("/api/sessions/stop", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -219,11 +257,18 @@ export function useWorkTimer(autoPauseMinutes: number = 10)
       }),
     });
 
+    if (!res.ok)
+    {
+      const err = await res.json();
+      throw new Error(err.error || "Nepodařilo se ukončit session");
+    }
+
     setState(INITIAL_STATE);
   }, [state.sessionId]);
 
   return {
     ...state,
+    restoreSession,
     startSession,
     pauseSession,
     resumeSession,

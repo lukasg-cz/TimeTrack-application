@@ -28,16 +28,26 @@ export async function POST(req: NextRequest)
       return NextResponse.json({ error: "Nemáte oprávnění" }, { status: 403 });
     }
 
-    const { data: targetUser } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("email", email)
-      .single();
+    if (!email?.trim())
+    {
+      return NextResponse.json({ error: "Zadejte email" }, { status: 400 });
+    }
 
-    if (!targetUser)
+    // security definer – obejde RLS (klient jinak nevidí cizí profil)
+    const { data: foundProfiles, error: findError } = await supabase
+      .rpc("find_profile_by_email", { p_email: email.trim() });
+
+    if (findError)
+    {
+      return NextResponse.json({ error: findError.message }, { status: 500 });
+    }
+
+    const targetUser = Array.isArray(foundProfiles) ? foundProfiles[0] : foundProfiles;
+
+    if (!targetUser?.id)
     {
       return NextResponse.json(
-        { error: "Uživatel s tímto emailem neexistuje" },
+        { error: "Uživatel s tímto emailem neexistuje. Musí se nejdřív zaregistrovat." },
         { status: 404 }
       );
     }

@@ -49,11 +49,18 @@ export async function GET(req: NextRequest)
     const hourlyRate = project?.hourly_rate || 0;
     const allSessions = sessions || [];
 
+    const billedSeconds = (s: { status: string; total_seconds: number; approved_seconds: number | null }) =>
+    {
+      if (s.status === "approved") return s.approved_seconds ?? s.total_seconds;
+      if (s.status === "disputed") return s.approved_seconds ?? 0;
+      return 0; // completed/pending – ještě neschváleno
+    };
+
     const totalWorkedSeconds = allSessions.reduce(
       (sum, s) => sum + s.total_seconds, 0
     );
     const totalApprovedSeconds = allSessions.reduce(
-      (sum, s) => sum + (s.approved_seconds ?? s.total_seconds), 0
+      (sum, s) => sum + billedSeconds(s), 0
     );
 
     const dailyMap = new Map<string, { worked: number; approved: number; count: number }>();
@@ -62,7 +69,7 @@ export async function GET(req: NextRequest)
       const day = s.started_at.split("T")[0];
       const existing = dailyMap.get(day) || { worked: 0, approved: 0, count: 0 };
       existing.worked += s.total_seconds;
-      existing.approved += s.approved_seconds ?? s.total_seconds;
+      existing.approved += billedSeconds(s);
       existing.count += 1;
       dailyMap.set(day, existing);
     });
