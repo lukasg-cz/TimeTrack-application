@@ -25,7 +25,15 @@ V Supabase → SQL Editor spusť:
 2. `supabase/migrations/002_create_project_function.sql`
 3. `supabase/migrations/003_rls_and_helpers.sql` ← důležité pro přidání členů a Nastavení
 4. `supabase/migrations/004_project_change_requests.sql` ← schválení změn projektu vykonavatelem
-5. `supabase/seed_demo_users_only.sql` (jen účty) **nebo** `seed_demo_users.sql` (účty + projekt)
+5. `supabase/migrations/005_auto_approve_after_48h.sql` ← auto-schválení po 48h bez reakce
+6. `supabase/seed_demo_users_only.sql` (jen účty) **nebo** `seed_demo_users.sql` (účty + projekt)
+
+### Auto-schválení po 48 hodinách
+
+- **Session** ve stavu „čeká na schválení“ → po 48h od ukončení se schválí celá (pokud zadavatel nereaguje)
+- **Změna projektu** (sazba atd.) → po 48h od návrhu se schválí (pokud vykonavatel nereaguje)
+
+Běží přes Vercel Cron každou hodinu (`/api/cron/auto-approve`) a také při otevření Přehledu / Ke schválení / Nastavení.
 
 ## Demo přihlášení
 

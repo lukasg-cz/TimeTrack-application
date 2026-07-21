@@ -5,6 +5,7 @@ import { ClientDashboard } from "@/components/dashboard/ClientDashboard";
 import { startOfDay, startOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import { cs } from "date-fns/locale";
 import type { Project } from "@/lib/types";
+import { runAutoApprovals } from "@/lib/autoApprove";
 
 export default async function DashboardPage()
 {
@@ -12,6 +13,8 @@ export default async function DashboardPage()
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) redirect("/login");
+
+  await runAutoApprovals();
 
   const { data: profile } = await supabase
     .from("profiles")

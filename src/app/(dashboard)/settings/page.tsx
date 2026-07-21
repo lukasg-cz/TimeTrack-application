@@ -42,6 +42,10 @@ export default function SettingsPage()
 
   const loadPending = useCallback(async (pid: string) =>
   {
+    const supabase = createClient();
+    // Auto-schválení starších návrhů / sessions (48h)
+    await supabase.rpc("auto_approve_stale_items");
+
     const res = await fetch(`/api/settings/project?projectId=${pid}`);
     const data = await res.json();
     if (res.ok)

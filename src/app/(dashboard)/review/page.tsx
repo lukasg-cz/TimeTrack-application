@@ -4,12 +4,16 @@ import { ReviewList } from "@/components/review/ReviewList";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { runAutoApprovals } from "@/lib/autoApprove";
 
 export default async function ReviewPage()
 {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  // Auto-schválení sessions starších než 48h (lazy, i bez cronu)
+  await runAutoApprovals();
 
   // Get project
   const { data: memberships } = await supabase
@@ -46,7 +50,12 @@ export default async function ReviewPage()
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Ke schválení</h2>
+        <div>
+          <h2 className="text-2xl font-bold">Ke schválení</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Bez reakce do 48 hodin od ukončení se session schválí automaticky.
+          </p>
+        </div>
         {pending.length > 0 && (
           <Badge variant="destructive" className="text-sm">
             {pending.length} čeká
