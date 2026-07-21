@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Save, UserPlus, Trash2 } from "lucide-react";
+import { Save, UserPlus, Trash2, FolderPlus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import type { Profile, Project, ProjectMember } from "@/lib/types";
 
 export default function SettingsPage()
@@ -28,6 +29,9 @@ export default function SettingsPage()
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [newMemberRole, setNewMemberRole] = useState<"worker" | "client">("worker");
   const [saving, setSaving] = useState(false);
+  const [memberError, setMemberError] = useState("");
+  const [memberSuccess, setMemberSuccess] = useState("");
+  const [createError, setCreateError] = useState("");
 
   useEffect(() =>
   {
@@ -65,7 +69,6 @@ export default function SettingsPage()
         setHourlyRate(proj.hourly_rate);
         setCurrency(proj.currency);
 
-        // Load members
         const { data: memberData } = await supabase
           .from("project_members")
           .select("*, profiles(*)")
@@ -75,6 +78,10 @@ export default function SettingsPage()
         {
           setMembers(memberData as unknown as (ProjectMember & { profiles: Profile })[]);
         }
+      }
+      else if (profileData?.role === "client")
+      {
+        setProjectName("Hlavní projekt");
       }
 
       setLoading(false);
@@ -107,6 +114,7 @@ export default function SettingsPage()
   const saveProject = async () =>
   {
     setSaving(true);
+    setCreateError("");
     try
     {
       await fetch("/api/settings/project", {
@@ -130,10 +138,55 @@ export default function SettingsPage()
     }
   };
 
+  const createProject = async () =>
+  {
+    if (!projectName.trim())
+    {
+      setCreateError("Zadejte název projektu");
+      return;
+    }
+
+    setSaving(true);
+    setCreateError("");
+    try
+    {
+      const res = await fetch("/api/settings/project", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: projectName,
+          hourlyRate,
+          currency,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok)
+      {
+        setCreateError(data.error || "Nepodařilo se vytvořit projekt");
+        return;
+      }
+
+      window.location.reload();
+    }
+    catch (error)
+    {
+      console.error(error);
+      setCreateError("Nastala neočekávaná chyba");
+    }
+    finally
+    {
+      setSaving(false);
+    }
+  };
+
   const addMember = async () =>
   {
     if (!newMemberEmail.trim()) return;
     setSaving(true);
+    setMemberError("");
+    setMemberSuccess("");
     try
     {
       const res = await fetch("/api/settings/members", {
@@ -141,29 +194,35 @@ export default function SettingsPage()
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           projectId,
-          email: newMemberEmail,
+          email: newMemberEmail.trim(),
           role: newMemberRole,
         }),
       });
 
-      if (res.ok)
+      const data = await res.json();
+
+      if (!res.ok)
       {
-        setNewMemberEmail("");
-        // Reload members
-        const supabase = createClient();
-        const { data: memberData } = await supabase
-          .from("project_members")
-          .select("*, profiles(*)")
-          .eq("project_id", projectId);
-        if (memberData)
-        {
-          setMembers(memberData as unknown as (ProjectMember & { profiles: Profile })[]);
-        }
+        setMemberError(data.error || "Nepodařilo se přidat člena");
+        return;
+      }
+
+      setNewMemberEmail("");
+      setMemberSuccess(`Uživatel ${newMemberEmail.trim()} byl přidán`);
+      const supabase = createClient();
+      const { data: memberData } = await supabase
+        .from("project_members")
+        .select("*, profiles(*)")
+        .eq("project_id", projectId);
+      if (memberData)
+      {
+        setMembers(memberData as unknown as (ProjectMember & { profiles: Profile })[]);
       }
     }
     catch (error)
     {
       console.error(error);
+      setMemberError("Nastala neočekávaná chyba");
     }
     finally
     {
@@ -196,7 +255,14 @@ export default function SettingsPage()
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <h2 className="text-2xl font-bold">Nastavení</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold">Nastavení</h2>
+        {profile && (
+          <Badge variant="outline">
+            {profile.role === "worker" ? "Vykonavatel" : "Zadavatel"}
+          </Badge>
+        )}
+      </div>
 
       {/* Profile */}
       <Card>
@@ -235,6 +301,61 @@ export default function SettingsPage()
       </Card>
 
       {/* Project settings (client only) */}
+      {profile?.role === "client" && !project && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Vytvořit projekt</CardTitle>
+            <CardDescription>
+              Projekt propojí vás se vykonavatelem. Po vytvoření přidejte vykonavatele emailem.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {createError && (
+              <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-md">
+                {createError}
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label>Název projektu</Label>
+              <Input
+                placeholder="např. Hlavní projekt"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Hodinová sazba</Label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  value={hourlyRate}
+                  onChange={(e) => setHourlyRate(parseFloat(e.target.value) || 0)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Měna</Label>
+                <Select value={currency} onValueChange={setCurrency}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CZK">CZK</SelectItem>
+                    <SelectItem value="EUR">EUR</SelectItem>
+                    <SelectItem value="USD">USD</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <Button onClick={createProject} disabled={saving} className="w-full sm:w-auto">
+              <FolderPlus className="mr-2 h-4 w-4" />
+              Vytvořit projekt
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {profile?.role === "client" && project && (
         <>
           <Card>
@@ -285,6 +406,16 @@ export default function SettingsPage()
               <CardDescription>Přidejte nebo odeberte členy projektu</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {memberError && (
+                <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-md">
+                  {memberError}
+                </div>
+              )}
+              {memberSuccess && (
+                <div className="bg-green-500/10 text-green-700 text-sm p-3 rounded-md">
+                  {memberSuccess}
+                </div>
+              )}
               {/* Existing members */}
               <div className="space-y-2">
                 {members.map((member) => (
@@ -316,29 +447,49 @@ export default function SettingsPage()
               <Separator />
 
               {/* Add member */}
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Email nového člena"
-                  value={newMemberEmail}
-                  onChange={(e) => setNewMemberEmail(e.target.value)}
-                  className="flex-1"
-                />
-                <Select value={newMemberRole} onValueChange={(v: "worker" | "client") => setNewMemberRole(v)}>
-                  <SelectTrigger className="w-36">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="worker">Vykonavatel</SelectItem>
-                    <SelectItem value="client">Zadavatel</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button onClick={addMember} disabled={saving}>
-                  <UserPlus className="h-4 w-4" />
-                </Button>
+              <div className="space-y-2">
+                <Label>Přidat vykonavatele emailem</Label>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="worker@timetrack.cz"
+                    value={newMemberEmail}
+                    onChange={(e) => setNewMemberEmail(e.target.value)}
+                    className="flex-1"
+                  />
+                  <Select value={newMemberRole} onValueChange={(v: "worker" | "client") => setNewMemberRole(v)}>
+                    <SelectTrigger className="w-36">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="worker">Vykonavatel</SelectItem>
+                      <SelectItem value="client">Zadavatel</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button onClick={addMember} disabled={saving}>
+                    <UserPlus className="h-4 w-4" />
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Vykonavatel musí mít účet se stejným emailem (např. worker@timetrack.cz)
+                </p>
               </div>
             </CardContent>
           </Card>
         </>
+      )}
+
+      {profile?.role === "worker" && !project && (
+        <Card>
+          <CardContent className="p-6 text-center space-y-2">
+            <p className="text-muted-foreground">
+              Nejste přiřazen k žádnému projektu.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Požádejte zadavatele, aby vás přidal v Nastavení → Členové projektu
+              (email: <span className="font-medium">{profile.email}</span>).
+            </p>
+          </CardContent>
+        </Card>
       )}
     </div>
   );
