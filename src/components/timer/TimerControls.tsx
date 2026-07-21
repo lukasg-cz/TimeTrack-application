@@ -54,8 +54,7 @@ export function TimerControls({
             </Button>
             <Button
               size="lg"
-              variant="destructive"
-              className="h-16 px-8 text-lg"
+              className="h-16 px-8 text-lg bg-red-600 hover:bg-red-700 text-white"
               onClick={onStop}
             >
               <Square className="mr-2 h-5 w-5" />
@@ -68,7 +67,7 @@ export function TimerControls({
           <>
             <Button
               size="lg"
-              className="h-16 px-8 text-lg bg-green-600 hover:bg-green-700"
+              className="h-16 px-8 text-lg bg-green-600 hover:bg-green-700 text-white"
               onClick={onResume}
             >
               <Play className="mr-2 h-5 w-5" />
@@ -76,8 +75,7 @@ export function TimerControls({
             </Button>
             <Button
               size="lg"
-              variant="destructive"
-              className="h-16 px-8 text-lg"
+              className="h-16 px-8 text-lg bg-red-600 hover:bg-red-700 text-white"
               onClick={onStop}
             >
               <Square className="mr-2 h-5 w-5" />
