@@ -37,6 +37,29 @@ export interface Project
   created_at: string;
 }
 
+export type ProjectChangeStatus = "pending" | "approved" | "rejected";
+
+export interface ProjectChangeRequest
+{
+  id: string;
+  project_id: string;
+  requested_by: string;
+  reviewed_by: string | null;
+  status: ProjectChangeStatus;
+  current_name: string;
+  current_hourly_rate: number;
+  current_currency: string;
+  current_is_active: boolean;
+  proposed_name: string;
+  proposed_hourly_rate: number;
+  proposed_currency: string;
+  proposed_is_active: boolean;
+  client_note: string | null;
+  worker_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
 export interface ProjectMember
 {
   id: string;

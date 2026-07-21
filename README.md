@@ -24,7 +24,8 @@ V Supabase → SQL Editor spusť:
 1. `supabase/migrations/001_initial_schema.sql`
 2. `supabase/migrations/002_create_project_function.sql`
 3. `supabase/migrations/003_rls_and_helpers.sql` ← důležité pro přidání členů a Nastavení
-4. `supabase/seed_demo_users_only.sql` (jen účty) **nebo** `seed_demo_users.sql` (účty + projekt)
+4. `supabase/migrations/004_project_change_requests.sql` ← schválení změn projektu vykonavatelem
+5. `supabase/seed_demo_users_only.sql` (jen účty) **nebo** `seed_demo_users.sql` (účty + projekt)
 
 ## Demo přihlášení
 

@@ -1,16 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Save, UserPlus, Trash2, FolderPlus } from "lucide-react";
+import { Save, UserPlus, Trash2, FolderPlus, CheckCircle, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import type { Profile, Project, ProjectMember } from "@/lib/types";
+import { formatCurrency } from "@/lib/utils";
+import type { Profile, Project, ProjectMember, ProjectChangeRequest } from "@/lib/types";
 
 export default function SettingsPage()
 {
@@ -18,20 +20,35 @@ export default function SettingsPage()
   const [project, setProject] = useState<Project | null>(null);
   const [members, setMembers] = useState<(ProjectMember & { profiles: Profile })[]>([]);
   const [projectId, setProjectId] = useState<string>("");
+  const [pendingChange, setPendingChange] = useState<ProjectChangeRequest | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Form states
   const [fullName, setFullName] = useState("");
   const [autoPauseMinutes, setAutoPauseMinutes] = useState(10);
   const [projectName, setProjectName] = useState("");
   const [hourlyRate, setHourlyRate] = useState(250);
   const [currency, setCurrency] = useState("CZK");
+  const [clientNote, setClientNote] = useState("");
+  const [workerNote, setWorkerNote] = useState("");
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [newMemberRole, setNewMemberRole] = useState<"worker" | "client">("worker");
   const [saving, setSaving] = useState(false);
   const [memberError, setMemberError] = useState("");
   const [memberSuccess, setMemberSuccess] = useState("");
   const [createError, setCreateError] = useState("");
+  const [projectMessage, setProjectMessage] = useState("");
+  const [projectError, setProjectError] = useState("");
+  const [reviewError, setReviewError] = useState("");
+
+  const loadPending = useCallback(async (pid: string) =>
+  {
+    const res = await fetch(`/api/settings/project?projectId=${pid}`);
+    const data = await res.json();
+    if (res.ok)
+    {
+      setPendingChange(data.data?.pending ?? null);
+    }
+  }, []);
 
   useEffect(() =>
   {
@@ -66,7 +83,7 @@ export default function SettingsPage()
         setProject(proj);
         setProjectId(memberships[0].project_id);
         setProjectName(proj.name);
-        setHourlyRate(proj.hourly_rate);
+        setHourlyRate(Number(proj.hourly_rate));
         setCurrency(proj.currency);
 
         const { data: memberData } = await supabase
@@ -78,6 +95,8 @@ export default function SettingsPage()
         {
           setMembers(memberData as unknown as (ProjectMember & { profiles: Profile })[]);
         }
+
+        await loadPending(memberships[0].project_id);
       }
       else if (profileData?.role === "client")
       {
@@ -87,8 +106,8 @@ export default function SettingsPage()
       setLoading(false);
     };
 
-    loadData();
-  }, []);
+    void loadData();
+  }, [loadPending]);
 
   const saveProfile = async () =>
   {
@@ -114,10 +133,11 @@ export default function SettingsPage()
   const saveProject = async () =>
   {
     setSaving(true);
-    setCreateError("");
+    setProjectError("");
+    setProjectMessage("");
     try
     {
-      await fetch("/api/settings/project", {
+      const res = await fetch("/api/settings/project", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -125,12 +145,51 @@ export default function SettingsPage()
           name: projectName,
           hourlyRate,
           currency,
+          clientNote: clientNote.trim() || undefined,
         }),
       });
+
+      const data = await res.json();
+
+      if (!res.ok)
+      {
+        setProjectError(data.error || "Nepodařilo se uložit");
+        return;
+      }
+
+      if (data.data?.requiresApproval)
+      {
+        setPendingChange(data.data.request);
+        setProjectMessage(
+          "Změny odeslány. Projeví se až po schválení vykonavatelem."
+        );
+        // Form zpět na aktuální platné hodnoty
+        if (project)
+        {
+          setProjectName(project.name);
+          setHourlyRate(Number(project.hourly_rate));
+          setCurrency(project.currency);
+        }
+        setClientNote("");
+      }
+      else
+      {
+        setProjectMessage("Projekt uložen.");
+        setProject((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: projectName,
+                hourly_rate: hourlyRate,
+                currency,
+              }
+            : prev
+        );
+      }
     }
-    catch (error)
+    catch
     {
-      console.error(error);
+      setProjectError("Nastala neočekávaná chyba");
     }
     finally
     {
@@ -170,10 +229,64 @@ export default function SettingsPage()
 
       window.location.reload();
     }
-    catch (error)
+    catch
     {
-      console.error(error);
       setCreateError("Nastala neočekávaná chyba");
+    }
+    finally
+    {
+      setSaving(false);
+    }
+  };
+
+  const reviewChange = async (action: "approve" | "reject") =>
+  {
+    if (!pendingChange) return;
+    setSaving(true);
+    setReviewError("");
+    try
+    {
+      const res = await fetch("/api/settings/project/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: pendingChange.id,
+          action,
+          workerNote: workerNote.trim() || undefined,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok)
+      {
+        setReviewError(data.error || "Akce se nezdařila");
+        return;
+      }
+
+      if (action === "approve")
+      {
+        setProject((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: pendingChange.proposed_name,
+                hourly_rate: Number(pendingChange.proposed_hourly_rate),
+                currency: pendingChange.proposed_currency,
+                is_active: pendingChange.proposed_is_active,
+              }
+            : prev
+        );
+        setProjectName(pendingChange.proposed_name);
+        setHourlyRate(Number(pendingChange.proposed_hourly_rate));
+        setCurrency(pendingChange.proposed_currency);
+      }
+
+      setPendingChange(null);
+      setWorkerNote("");
+    }
+    catch
+    {
+      setReviewError("Nastala neočekávaná chyba");
     }
     finally
     {
@@ -219,9 +332,8 @@ export default function SettingsPage()
         setMembers(memberData as unknown as (ProjectMember & { profiles: Profile })[]);
       }
     }
-    catch (error)
+    catch
     {
-      console.error(error);
       setMemberError("Nastala neočekávaná chyba");
     }
     finally
@@ -264,7 +376,6 @@ export default function SettingsPage()
         )}
       </div>
 
-      {/* Profile */}
       <Card>
         <CardHeader>
           <CardTitle>Profil</CardTitle>
@@ -291,7 +402,7 @@ export default function SettingsPage()
               <p className="text-xs text-muted-foreground">
                 Timer se automaticky pozastaví po {autoPauseMinutes} minutách neaktivity
                 (myš/klávesnice v celém systému – v Chrome/Edge povolte při startu práce
-                oprávnění &bdquo;Detekce nečinnosti&ldquo;. TimeTrack může běžet na 2. monitoru.)
+                oprávnění &bdquo;Detekce nečinnosti&ldquo;.)
               </p>
             </div>
           )}
@@ -302,7 +413,118 @@ export default function SettingsPage()
         </CardContent>
       </Card>
 
-      {/* Project settings (client only) */}
+      {/* Worker: pending project changes to approve */}
+      {profile?.role === "worker" && project && pendingChange && (
+        <Card className="border-orange-500/40">
+          <CardHeader>
+            <CardTitle>Ke schválení: změna projektu</CardTitle>
+            <CardDescription>
+              Zadavatel navrhl změnu nastavení. Platí až po vašem schválení.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {reviewError && (
+              <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-md">
+                {reviewError}
+              </div>
+            )}
+            <div className="rounded-lg border p-4 space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <p className="text-muted-foreground">Název (nyní)</p>
+                  <p className="font-medium">{pendingChange.current_name}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Název (návrh)</p>
+                  <p className="font-medium">{pendingChange.proposed_name}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Sazba (nyní)</p>
+                  <p className="font-medium">
+                    {formatCurrency(Number(pendingChange.current_hourly_rate), pendingChange.current_currency)}/h
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Sazba (návrh)</p>
+                  <p className="font-medium text-orange-600">
+                    {formatCurrency(Number(pendingChange.proposed_hourly_rate), pendingChange.proposed_currency)}/h
+                  </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Měna (nyní)</p>
+                  <p className="font-medium">{pendingChange.current_currency}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">Měna (návrh)</p>
+                  <p className="font-medium">{pendingChange.proposed_currency}</p>
+                </div>
+              </div>
+              {pendingChange.client_note && (
+                <div>
+                  <p className="text-muted-foreground mb-1">Poznámka zadavatele</p>
+                  <p className="bg-muted p-2 rounded">{pendingChange.client_note}</p>
+                </div>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label>Vaše poznámka (u zamítnutí povinná)</Label>
+              <Textarea
+                value={workerNote}
+                onChange={(e) => setWorkerNote(e.target.value)}
+                placeholder="Důvod zamítnutí nebo poznámka ke schválení..."
+                rows={3}
+              />
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button
+                className="bg-green-600 hover:bg-green-700 text-white"
+                onClick={() => void reviewChange("approve")}
+                disabled={saving}
+              >
+                <CheckCircle className="mr-2 h-4 w-4" />
+                Schválit změnu
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => void reviewChange("reject")}
+                disabled={saving}
+              >
+                <XCircle className="mr-2 h-4 w-4" />
+                Zamítnout
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Worker: current project info (read-only) */}
+      {profile?.role === "worker" && project && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Aktuální projekt</CardTitle>
+            <CardDescription>
+              Platné nastavení. Změny od zadavatele musíte nejdřív schválit.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Název</span>
+              <span className="font-medium">{project.name}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Hodinová sazba</span>
+              <span className="font-medium">
+                {formatCurrency(Number(project.hourly_rate), project.currency)}/h
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Měna</span>
+              <span className="font-medium">{project.currency}</span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {profile?.role === "client" && !project && (
         <Card>
           <CardHeader>
@@ -363,8 +585,40 @@ export default function SettingsPage()
           <Card>
             <CardHeader>
               <CardTitle>Projekt</CardTitle>
+              <CardDescription>
+                Změna sazby, názvu nebo měny musí schválit vykonavatel, než začne platit.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {projectError && (
+                <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-md">
+                  {projectError}
+                </div>
+              )}
+              {projectMessage && (
+                <div className="bg-green-500/10 text-green-700 text-sm p-3 rounded-md">
+                  {projectMessage}
+                </div>
+              )}
+
+              {pendingChange && (
+                <div className="bg-orange-500/10 border border-orange-500/20 text-orange-800 text-sm p-3 rounded-md space-y-2">
+                  <p className="font-medium">Čeká na schválení vykonavatelem</p>
+                  <p>
+                    Návrh: {pendingChange.proposed_name},{" "}
+                    {formatCurrency(
+                      Number(pendingChange.proposed_hourly_rate),
+                      pendingChange.proposed_currency
+                    )}
+                    /h ({pendingChange.proposed_currency})
+                  </p>
+                  <p className="text-xs">
+                    Platí stále: {project.name},{" "}
+                    {formatCurrency(Number(project.hourly_rate), project.currency)}/h
+                  </p>
+                </div>
+              )}
+
               <div className="space-y-2">
                 <Label>Název projektu</Label>
                 <Input value={projectName} onChange={(e) => setProjectName(e.target.value)} />
@@ -394,14 +648,22 @@ export default function SettingsPage()
                   </Select>
                 </div>
               </div>
+              <div className="space-y-2">
+                <Label>Poznámka k návrhu (volitelné)</Label>
+                <Textarea
+                  value={clientNote}
+                  onChange={(e) => setClientNote(e.target.value)}
+                  placeholder="Např. proč měníte sazbu..."
+                  rows={2}
+                />
+              </div>
               <Button onClick={saveProject} disabled={saving}>
                 <Save className="mr-2 h-4 w-4" />
-                Uložit projekt
+                Odeslat ke schválení
               </Button>
             </CardContent>
           </Card>
 
-          {/* Members */}
           <Card>
             <CardHeader>
               <CardTitle>Členové projektu</CardTitle>
@@ -418,7 +680,6 @@ export default function SettingsPage()
                   {memberSuccess}
                 </div>
               )}
-              {/* Existing members */}
               <div className="space-y-2">
                 {members.map((member) => (
                   <div
@@ -448,7 +709,6 @@ export default function SettingsPage()
 
               <Separator />
 
-              {/* Add member */}
               <div className="space-y-2">
                 <Label>Přidat vykonavatele emailem</Label>
                 <div className="flex gap-2">
@@ -471,9 +731,6 @@ export default function SettingsPage()
                     <UserPlus className="h-4 w-4" />
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Vykonavatel musí mít účet se stejným emailem (např. worker@timetrack.cz)
-                </p>
               </div>
             </CardContent>
           </Card>
